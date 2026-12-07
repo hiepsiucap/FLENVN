@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import { LearningAiClient } from '../common/learning-ai-client';
 
 export interface OpenAiWordSuggestion {
   partOfSpeech: string;
@@ -8,7 +8,7 @@ export interface OpenAiWordSuggestion {
   translation: string;
   example: string;
   exampleTranslation: string;
-  source: 'vertex';
+  source: 'bedrock';
 }
 
 interface OpenAiWordSuggestionResponse {
@@ -23,7 +23,7 @@ export interface ContextualWordExplanation {
   explanation: string;
   example: string;
   generatedExample: boolean;
-  source: 'vertex';
+  source: 'bedrock';
 }
 
 interface ContextualWordExplanationResponse {
@@ -40,7 +40,11 @@ interface ContextualWordExplanationResponse {
 export class WordsExampleService {
   private readonly logger = new Logger(WordsExampleService.name);
 
-  constructor(private readonly configService: ConfigService) {}
+  private readonly ai: LearningAiClient;
+
+  constructor(private readonly configService: ConfigService) {
+    this.ai = new LearningAiClient(configService);
+  }
 
   async generateSuggestions(
     word: string,
@@ -48,10 +52,10 @@ export class WordsExampleService {
     sourceLanguage: 'en' | 'vi' | 'zh' = 'en',
   ): Promise<OpenAiWordSuggestion[]> {
     const primaryModel = this.configService.get<string>(
-      'services.vertex.model',
-      'gemini-3.5-flash-lite',
+      'services.bedrock.model',
+      'global.openai.gpt-6-luna',
     );
-    const primarySuggestions = await this.generateWithVertex(
+    const primarySuggestions = await this.generateWithBedrock(
       word,
       targetLanguage,
       primaryModel,
@@ -60,15 +64,15 @@ export class WordsExampleService {
     if (primarySuggestions.length > 0) return primarySuggestions;
 
     const fallbackModel = this.configService.get<string>(
-      'services.vertex.fallbackModel',
-      'gemini-3.5-flash',
+      'services.bedrock.fallbackModel',
+      'global.openai.gpt-6-luna',
     );
     if (fallbackModel === primaryModel) return [];
 
     this.logger.warn(
-      `Vertex AI primary model returned no valid suggestions; using ${fallbackModel}`,
+      `Bedrock primary model returned no valid suggestions; using ${fallbackModel}`,
     );
-    return this.generateWithVertex(
+    return this.generateWithBedrock(
       word,
       targetLanguage,
       fallbackModel,
@@ -85,10 +89,10 @@ export class WordsExampleService {
     sourceLanguage: 'en' | 'vi' | 'zh' = 'en',
   ): Promise<ContextualWordExplanation | undefined> {
     const primaryModel = this.configService.get<string>(
-      'services.vertex.model',
-      'gemini-3.5-flash-lite',
+      'services.bedrock.model',
+      'global.openai.gpt-6-luna',
     );
-    const primary = await this.explainInContextWithVertex(
+    const primary = await this.explainInContextWithBedrock(
       word,
       matchedForm,
       context,
@@ -100,15 +104,15 @@ export class WordsExampleService {
     if (primary) return primary;
 
     const fallbackModel = this.configService.get<string>(
-      'services.vertex.fallbackModel',
-      'gemini-3.5-flash',
+      'services.bedrock.fallbackModel',
+      'global.openai.gpt-6-luna',
     );
     if (fallbackModel === primaryModel) return undefined;
 
     this.logger.warn(
-      `Vertex contextual explanation failed validation; using ${fallbackModel}`,
+      `Bedrock contextual explanation failed validation; using ${fallbackModel}`,
     );
-    return this.explainInContextWithVertex(
+    return this.explainInContextWithBedrock(
       word,
       matchedForm,
       context,
@@ -119,7 +123,7 @@ export class WordsExampleService {
     );
   }
 
-  private async explainInContextWithVertex(
+  private async explainInContextWithBedrock(
     word: string,
     matchedForm: string,
     context: string,
@@ -128,19 +132,14 @@ export class WordsExampleService {
     model: string,
     sourceLanguage: 'en' | 'vi' | 'zh',
   ): Promise<ContextualWordExplanation | undefined> {
-    const project = this.configService.get<string>('services.vertex.project');
-    if (!project) return undefined;
+    const configuredModel = this.configService.get<string>(
+      'services.bedrock.model',
+    );
+    if (!configuredModel) return undefined;
 
     try {
-      const client = new GoogleGenAI({
-        vertexai: true,
-        project,
-        location: this.configService.get<string>(
-          'services.vertex.location',
-          'global',
-        ),
-      });
-      const response = await client.models.generateContent({
+      const client = this.ai;
+      const response = await client.generate({
         model,
         contents: this.buildContextPrompt(
           word,
@@ -167,7 +166,7 @@ export class WordsExampleService {
       return parsed;
     } catch (error) {
       this.logger.warn(
-        `Vertex contextual model ${model} failed: ${
+        `Bedrock contextual model ${model} failed: ${
           error instanceof Error ? error.message : 'Unknown error'
         }`,
       );
@@ -200,7 +199,7 @@ export class WordsExampleService {
         explanation: parsed.explanation.trim(),
         example: parsed.example.trim(),
         generatedExample: parsed.generatedExample,
-        source: 'vertex',
+        source: 'bedrock',
       };
     } catch {
       return undefined;
@@ -217,31 +216,26 @@ export class WordsExampleService {
     );
   }
 
-  private async generateWithVertex(
+  private async generateWithBedrock(
     word: string,
     targetLanguage: string,
     model: string,
     sourceLanguage: 'en' | 'vi' | 'zh',
   ): Promise<OpenAiWordSuggestion[]> {
-    const project = this.configService.get<string>('services.vertex.project');
-    if (!project) return [];
+    const configuredModel = this.configService.get<string>(
+      'services.bedrock.model',
+    );
+    if (!configuredModel) return [];
 
     try {
-      const client = new GoogleGenAI({
-        vertexai: true,
-        project,
-        location: this.configService.get<string>(
-          'services.vertex.location',
-          'global',
-        ),
-      });
-      const response = await client.models.generateContent({
+      const client = this.ai;
+      const response = await client.generate({
         model,
         contents: this.buildPrompt(word, targetLanguage, sourceLanguage),
         config: {
           temperature: 0,
           maxOutputTokens: this.configService.get<number>(
-            'services.vertex.maxOutputTokens',
+            'services.bedrock.maxOutputTokens',
             3000,
           ),
           responseMimeType: 'application/json',
@@ -259,7 +253,7 @@ export class WordsExampleService {
       return suggestions;
     } catch (error) {
       this.logger.warn(
-        `Vertex AI model ${model} failed: ${
+        `Bedrock model ${model} failed: ${
           error instanceof Error ? error.message : 'Unknown error'
         }`,
       );
@@ -289,7 +283,7 @@ export class WordsExampleService {
           translation: suggestion.translation.trim(),
           example: suggestion.example.trim(),
           exampleTranslation: suggestion.exampleTranslation.trim(),
-          source: 'vertex',
+          source: 'bedrock',
         }));
     } catch (error) {
       this.logger.warn(

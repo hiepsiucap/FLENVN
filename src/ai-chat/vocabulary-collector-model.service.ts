@@ -4,7 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import { LearningAiClient } from '../common/learning-ai-client';
 import { VocabularyCandidateType } from './dto/collect-vocabulary.dto';
 
 export interface VocabularyCandidate {
@@ -20,28 +20,28 @@ export interface VocabularyCandidate {
 export class VocabularyCollectorModelService {
   private readonly logger = new Logger(VocabularyCollectorModelService.name);
 
-  constructor(private readonly config: ConfigService) {}
+  private readonly ai: LearningAiClient;
+
+  constructor(private readonly config: ConfigService) {
+    this.ai = new LearningAiClient(config);
+  }
 
   async discover(
     input: string,
     source: 'conversation' | 'topic',
     language: string,
   ): Promise<VocabularyCandidate[]> {
-    const project = this.config.get<string>('services.vertex.project');
-    if (!project)
+    const configuredModel = this.config.get<string>('services.bedrock.model');
+    if (!configuredModel)
       throw new ServiceUnavailableException('AI provider is not configured');
-    const client = new GoogleGenAI({
-      vertexai: true,
-      project,
-      location: this.config.get<string>('services.vertex.location', 'global'),
-    });
+    const client = this.ai;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30000);
     try {
-      const response = await client.models.generateContent({
+      const response = await client.generate({
         model: this.config.get<string>(
-          'services.vertex.model',
-          'gemini-3.5-flash-lite',
+          'services.bedrock.model',
+          'global.openai.gpt-6-luna',
         ),
         contents: input,
         config: {

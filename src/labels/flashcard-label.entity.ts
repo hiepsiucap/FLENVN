@@ -13,6 +13,7 @@ import { Label } from './label.entity';
 export enum LabelSource {
   MANUAL = 'manual',
   GEMINI = 'gemini',
+  BEDROCK = 'bedrock',
   SYSTEM = 'system',
 }
 

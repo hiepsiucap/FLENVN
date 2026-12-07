@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Message } from '@aws-sdk/client-sqs';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { FlashCard, LabelingStatus } from '../flashcards/flashcard.entity';
 import { FlashcardLabel, LabelSource } from './flashcard-label.entity';
 import { normalizeLabelName } from './label-taxonomy';
@@ -80,7 +80,7 @@ export class LabelingWorkerService
     try {
       const labels = await this.classifier.classify(flashcard);
       if (labels === undefined) {
-        throw new Error('Gemini returned no valid label classification');
+        throw new Error('Bedrock returned no valid label classification');
       }
 
       const saved = await this.flashcardRepository.manager.transaction(
@@ -94,7 +94,7 @@ export class LabelingWorkerService
 
           await manager.delete(FlashcardLabel, {
             flashcardId: current.id,
-            source: LabelSource.GEMINI,
+            source: In([LabelSource.GEMINI, LabelSource.BEDROCK]),
           });
 
           for (const classifiedLabel of labels) {
@@ -122,7 +122,7 @@ export class LabelingWorkerService
               .values({
                 flashcardId: current.id,
                 labelId: label.id,
-                source: LabelSource.GEMINI,
+                source: LabelSource.BEDROCK,
                 confirmedByUser: false,
               })
               .orIgnore()

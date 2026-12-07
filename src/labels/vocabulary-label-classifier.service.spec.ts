@@ -1,14 +1,14 @@
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import { LearningAiClient } from '../common/learning-ai-client';
 import { FlashCard } from '../flashcards/flashcard.entity';
 import { LabelType } from './label.entity';
 import { VocabularyLabelClassifierService } from './vocabulary-label-classifier.service';
 
 const mockGenerateContent = jest.fn();
 
-jest.mock('@google/genai', () => ({
-  GoogleGenAI: jest.fn().mockImplementation(() => ({
-    models: { generateContent: mockGenerateContent },
+jest.mock('../common/learning-ai-client', () => ({
+  LearningAiClient: jest.fn().mockImplementation(() => ({
+    generate: mockGenerateContent,
   })),
 }));
 
@@ -19,10 +19,10 @@ describe('VocabularyLabelClassifierService', () => {
     jest.clearAllMocks();
     mockGenerateContent.mockReset();
     const values: Record<string, unknown> = {
-      'services.vertex.project': 'test-project',
-      'services.vertex.location': 'global',
-      'services.vertex.model': 'gemini-test',
-      'services.vertex.fallbackModel': 'gemini-fallback',
+      'services.bedrock.model': 'test-project',
+      'services.bedrock.region': 'global',
+      'services.bedrock.model': 'luna-test',
+      'services.bedrock.fallbackModel': 'luna-fallback',
       'services.autoLabeling.geminiTimeoutMs': 20000,
     };
     const configService = {
@@ -53,7 +53,7 @@ describe('VocabularyLabelClassifierService', () => {
       { name: 'B1', type: LabelType.LEVEL },
       { name: 'informal', type: LabelType.USAGE },
     ]);
-    expect(GoogleGenAI).toHaveBeenCalledTimes(1);
+    expect(LearningAiClient).toHaveBeenCalledTimes(1);
   });
 
   it('uses the fallback model after an invalid primary response', async () => {
@@ -75,7 +75,7 @@ describe('VocabularyLabelClassifierService', () => {
     expect(mockGenerateContent).toHaveBeenCalledTimes(2);
     expect(mockGenerateContent).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ model: 'gemini-fallback' }),
+      expect.objectContaining({ model: 'luna-fallback' }),
     );
   });
 });

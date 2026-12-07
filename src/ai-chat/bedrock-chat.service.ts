@@ -4,7 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import { LearningAiClient } from '../common/learning-ai-client';
 import { EnglishLevel } from './dto/create-conversation.dto';
 import { AiMessageRole } from './ai-message.entity';
 
@@ -13,7 +13,7 @@ export interface ChatHistoryMessage {
   content: string;
 }
 
-export interface GeminiChatResult {
+export interface BedrockChatResult {
   content: string;
   model: string;
   inputTokens: number | null;
@@ -26,30 +26,36 @@ interface UsageMetadata {
 }
 
 @Injectable()
-export class GeminiChatService {
-  private readonly logger = new Logger(GeminiChatService.name);
+export class BedrockChatService {
+  private readonly logger = new Logger(BedrockChatService.name);
 
-  constructor(private readonly configService: ConfigService) {}
+  private readonly ai: LearningAiClient;
+
+  constructor(private readonly configService: ConfigService) {
+    this.ai = new LearningAiClient(configService);
+  }
 
   async generateReply(
     history: ChatHistoryMessage[],
     targetLanguage: string,
     englishLevel: EnglishLevel | null,
-  ): Promise<GeminiChatResult> {
-    const project = this.configService.get<string>('services.vertex.project');
-    if (!project) {
+  ): Promise<BedrockChatResult> {
+    const configuredModel = this.configService.get<string>(
+      'services.bedrock.model',
+    );
+    if (!configuredModel) {
       throw new ServiceUnavailableException(
         'AI chat provider is not configured',
       );
     }
 
     const primaryModel = this.configService.get<string>(
-      'services.vertex.model',
-      'gemini-3.5-flash-lite',
+      'services.bedrock.model',
+      'global.openai.gpt-6-luna',
     );
     const fallbackModel = this.configService.get<string>(
-      'services.vertex.fallbackModel',
-      'gemini-3.5-flash',
+      'services.bedrock.fallbackModel',
+      'global.openai.gpt-6-luna',
     );
 
     const primary = await this.generateWithModel(
@@ -78,7 +84,7 @@ export class GeminiChatService {
     targetLanguage: string,
     englishLevel: EnglishLevel | null,
     model: string,
-  ): Promise<GeminiChatResult | undefined> {
+  ): Promise<BedrockChatResult | undefined> {
     const controller = new AbortController();
     const timeoutMs = this.configService.get<number>(
       'services.aiChat.timeoutMs',
@@ -87,15 +93,8 @@ export class GeminiChatService {
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const client = new GoogleGenAI({
-        vertexai: true,
-        project: this.configService.get<string>('services.vertex.project'),
-        location: this.configService.get<string>(
-          'services.vertex.location',
-          'global',
-        ),
-      });
-      const response = await client.models.generateContent({
+      const client = this.ai;
+      const response = await client.generate({
         model,
         contents: history.map((message) => ({
           role: message.role === AiMessageRole.ASSISTANT ? 'model' : 'user',
@@ -109,7 +108,7 @@ export class GeminiChatService {
           ),
           temperature: 0.4,
           maxOutputTokens: this.configService.get<number>(
-            'services.vertex.maxOutputTokens',
+            'services.bedrock.maxOutputTokens',
             3000,
           ),
         },
@@ -126,7 +125,7 @@ export class GeminiChatService {
       };
     } catch (error) {
       this.logger.warn(
-        `Gemini chat model ${model} failed: ${
+        `Bedrock chat model ${model} failed: ${
           error instanceof Error ? error.message : 'Unknown error'
         }`,
       );

@@ -1,3 +1,4 @@
+import { LearningAiClient } from '../common/learning-ai-client';
 import {
   BadRequestException,
   Injectable,
@@ -71,19 +72,6 @@ interface OpenAiTopicVocabularyResponse {
   suggestions?: OpenAiTopicVocabularyItem[];
 }
 
-interface OpenAiResponse {
-  status?: string;
-  incomplete_details?: {
-    reason?: string;
-  };
-  output_text?: string;
-  output?: Array<{
-    content?: Array<{
-      text?: string;
-    }>;
-  }>;
-}
-
 export interface DefinitionSuggestion {
   text: string;
   partOfSpeech?: string;
@@ -94,7 +82,7 @@ export interface ExampleSuggestion {
   translation?: string;
   meaning?: string;
   partOfSpeech?: string;
-  source?: 'vertex' | 'openai' | 'dictionary' | 'database';
+  source?: 'bedrock' | 'vertex' | 'openai' | 'dictionary' | 'database';
 }
 
 export interface AudioSuggestion {
@@ -189,13 +177,14 @@ export interface TopicVocabularySuggestionResponse {
   level: TopicVocabularyLevel;
   targetLanguage: string;
   suggestions: TopicVocabularySuggestion[];
-  source: 'openai' | 'datamuse';
+  source: 'bedrock' | 'datamuse';
 }
 
 @Injectable()
 export class WordsService {
   private readonly logger = new Logger(WordsService.name);
   private readonly dictionaryApiTimeoutMs: number;
+  private readonly ai: LearningAiClient;
 
   constructor(
     private readonly configService: ConfigService,
@@ -205,6 +194,7 @@ export class WordsService {
     private readonly wordsExampleService: WordsExampleService,
     private readonly flashcardsService: FlashcardsService,
   ) {
+    this.ai = new LearningAiClient(configService);
     this.dictionaryApiTimeoutMs = this.configService.get<number>(
       'DICTIONARY_API_TIMEOUT_MS',
       3000,
@@ -342,20 +332,20 @@ export class WordsService {
     const limit = dto.limit || 20;
     const targetLanguage = dto.targetLanguage || 'vi';
 
-    const openAiSuggestions = await this.generateTopicVocabularyWithOpenAi(
+    const aiSuggestions = await this.generateTopicVocabularyWithBedrock(
       topic,
       level,
       limit,
       targetLanguage,
     );
 
-    if (openAiSuggestions.length > 0) {
+    if (aiSuggestions.length > 0) {
       return {
         topic,
         level,
         targetLanguage,
-        suggestions: openAiSuggestions,
-        source: 'openai',
+        suggestions: aiSuggestions,
+        source: 'bedrock',
       };
     }
 
@@ -397,7 +387,7 @@ export class WordsService {
     const pronunciationPromise = chineseWord
       ? Promise.resolve(undefined)
       : this.fetchPronunciation(word);
-    const openAiSuggestionsPromise = chineseWord
+    const aiSuggestionsPromise = chineseWord
       ? this.wordsExampleService.generateSuggestions(word, targetLanguage, 'zh')
       : this.wordsExampleService.generateSuggestions(word, targetLanguage);
     const translationPromise = chineseWord
@@ -414,13 +404,13 @@ export class WordsService {
 
     const [
       dictionaryPronunciation,
-      openAiSuggestions,
+      aiSuggestions,
       translated,
       audioUrl,
       images,
     ] = await Promise.all([
       pronunciationPromise,
-      openAiSuggestionsPromise,
+      aiSuggestionsPromise,
       translationPromise,
       audioUrlPromise,
       imagesPromise,
@@ -433,14 +423,14 @@ export class WordsService {
         : translated?.pinyin
       : dictionaryPronunciation;
 
-    const definitions = openAiSuggestions.map((suggestion) => ({
+    const definitions = aiSuggestions.map((suggestion) => ({
       text: suggestion.definition,
       partOfSpeech: suggestion.partOfSpeech,
     }));
-    const examples = openAiSuggestions.map((suggestion) =>
+    const examples = aiSuggestions.map((suggestion) =>
       this.buildAiExample(suggestion),
     );
-    const suggestions = openAiSuggestions.map((suggestion, index) => ({
+    const suggestions = aiSuggestions.map((suggestion, index) => ({
       definition: definitions[index],
       translation: suggestion.translation,
       example: examples[index],
@@ -471,7 +461,7 @@ export class WordsService {
           examples[0]?.source,
         ),
         ...(chineseWord && pronunciation
-          ? { dictionary: 'google-vertex-ai' }
+          ? { dictionary: 'amazon-bedrock' }
           : {}),
       },
       source: 'generated',
@@ -844,53 +834,28 @@ export class WordsService {
     };
   }
 
-  private async generateTopicVocabularyWithOpenAi(
+  private async generateTopicVocabularyWithBedrock(
     topic: string,
     level: TopicVocabularyLevel,
     limit: number,
     targetLanguage: string,
   ): Promise<TopicVocabularySuggestion[]> {
-    const apiKey = this.configService.get<string>('services.openai.apiKey');
-    if (!apiKey) return [];
-
     try {
-      const response = await fetch('https://api.openai.com/v1/responses', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
+      const request = this.buildTopicVocabularyRequestBody(
+        topic,
+        level,
+        limit,
+        targetLanguage,
+      );
+      const response = await this.ai.generate({
+        contents: request.input,
+        config: {
+          systemInstruction: request.instructions,
+          maxOutputTokens: request.max_output_tokens,
+          responseMimeType: 'application/json',
         },
-        body: JSON.stringify(
-          this.buildTopicVocabularyRequestBody(
-            topic,
-            level,
-            limit,
-            targetLanguage,
-          ),
-        ),
       });
-
-      if (!response.ok) {
-        this.logger.warn(
-          `OpenAI topic vocabulary generation failed: ${response.status}`,
-        );
-        return [];
-      }
-
-      const data = (await response.json()) as OpenAiResponse;
-      if (data.status === 'incomplete') {
-        this.logger.warn(
-          `OpenAI topic vocabulary generation incomplete: ${
-            data.incomplete_details?.reason || 'unknown reason'
-          }`,
-        );
-        return [];
-      }
-
-      const text = this.extractOpenAiOutputText(data);
-      if (!text) return [];
-
-      const parsed = JSON.parse(text) as OpenAiTopicVocabularyResponse;
+      const parsed = JSON.parse(response.text) as OpenAiTopicVocabularyResponse;
 
       return this.normalizeTopicVocabularySuggestions(
         parsed.suggestions || [],
@@ -899,7 +864,7 @@ export class WordsService {
       );
     } catch (error) {
       this.logger.warn(
-        `OpenAI topic vocabulary generation failed: ${
+        `Bedrock topic vocabulary generation failed: ${
           error instanceof Error ? error.message : 'Unknown error'
         }`,
       );
@@ -914,14 +879,14 @@ export class WordsService {
     targetLanguage: string,
   ) {
     const maxOutputTokens = this.configService.get<number>(
-      'services.openai.maxTokens',
+      'services.bedrock.maxOutputTokens',
       1000,
     );
 
     return {
       model: this.configService.get<string>(
-        'services.openai.model',
-        'gpt-5-nano',
+        'services.bedrock.model',
+        'global.openai.gpt-6-luna',
       ),
       store: false,
       max_output_tokens: Math.max(maxOutputTokens, 3000),
@@ -1075,17 +1040,6 @@ export class WordsService {
       : fallback;
   }
 
-  private extractOpenAiOutputText(
-    response: OpenAiResponse,
-  ): string | undefined {
-    if (response.output_text) return response.output_text;
-
-    return response.output
-      ?.flatMap((item) => item.content || [])
-      .map((content) => content.text)
-      .find((text): text is string => !!text);
-  }
-
   private applyCorrections(
     original: string,
     suggestions: TextCorrectionResponse['suggestions'],
@@ -1168,22 +1122,24 @@ export class WordsService {
     images: FlashcardImageSuggestion[],
     translation?: string,
     pollyAudioUrl?: string,
-    exampleSource?: 'vertex' | 'openai' | 'dictionary' | 'database',
+    exampleSource?: 'bedrock' | 'vertex' | 'openai' | 'dictionary' | 'database',
   ) {
     return {
       dictionary: pronunciation ? 'datamuse' : undefined,
-      translation: translation ? 'aws-translate' : undefined,
+      translation: translation ? 'amazon-bedrock' : undefined,
       audio: pollyAudioUrl ? 'aws-polly' : undefined,
       examples:
         exampleSource === 'database'
           ? 'database'
-          : exampleSource === 'vertex'
-            ? 'google-vertex-ai'
-            : exampleSource === 'openai'
-              ? 'openai'
-              : exampleSource === 'dictionary'
-                ? 'dictionaryapi.dev'
-                : undefined,
+          : exampleSource === 'bedrock'
+            ? 'amazon-bedrock'
+            : exampleSource === 'vertex'
+              ? 'google-vertex-ai'
+              : exampleSource === 'openai'
+                ? 'openai'
+                : exampleSource === 'dictionary'
+                  ? 'dictionaryapi.dev'
+                  : undefined,
       images: [...new Set(images.map((image) => image.source))],
     };
   }

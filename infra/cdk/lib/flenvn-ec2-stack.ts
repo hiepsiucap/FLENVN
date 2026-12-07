@@ -123,6 +123,17 @@ export class FlenvnEc2Stack extends Stack {
 
     labelingQueue.grantSendMessages(role);
     labelingQueue.grantConsumeMessages(role);
+    // The application can remain in Singapore while Luna is invoked through
+    // the verified us-east-1 Global inference profile.
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['bedrock:InvokeModel'],
+        resources: [
+          `arn:${this.partition}:bedrock:us-east-1:${this.account}:inference-profile/global.openai.gpt-6-luna`,
+          `arn:${this.partition}:bedrock:*::foundation-model/openai.gpt-6-luna`,
+        ],
+      }),
+    );
 
     const userData = ec2.UserData.forLinux();
     userData.addCommands(

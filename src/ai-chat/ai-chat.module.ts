@@ -4,7 +4,7 @@ import { AiChatController } from './ai-chat.controller';
 import { AiChatService } from './ai-chat.service';
 import { AiConversation } from './ai-conversation.entity';
 import { AiMessage } from './ai-message.entity';
-import { GeminiChatService } from './gemini-chat.service';
+import { BedrockChatService } from './bedrock-chat.service';
 import { BooksModule } from '../books/books.module';
 import { FlashcardsModule } from '../flashcards/flashcards.module';
 import { VocabularyCollectorService } from './vocabulary-collector.service';
@@ -19,7 +19,7 @@ import { VocabularyCollectorModelService } from './vocabulary-collector-model.se
   controllers: [AiChatController],
   providers: [
     AiChatService,
-    GeminiChatService,
+    BedrockChatService,
     VocabularyCollectorService,
     VocabularyCollectorModelService,
   ],

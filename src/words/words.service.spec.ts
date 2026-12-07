@@ -1,7 +1,45 @@
 import { ConfigService } from '@nestjs/config';
 import { WordsService } from './words.service';
+import { LearningAiClient } from '../common/learning-ai-client';
 
 describe('WordsService', () => {
+  it('generates topic vocabulary through Bedrock without a direct OpenAI API key', async () => {
+    const generate = jest
+      .spyOn(LearningAiClient.prototype, 'generate')
+      .mockResolvedValue({
+        text: JSON.stringify({
+          suggestions: [
+            {
+              word: 'reservation',
+              partOfSpeech: 'noun',
+              definition: 'An arrangement to keep a place.',
+              translation: 'đặt chỗ',
+              example: 'I made a reservation.',
+              exampleTranslation: 'Tôi đã đặt chỗ.',
+              difficulty: 'A2',
+            },
+          ],
+        }),
+        usageMetadata: {},
+      });
+    const service = new WordsService(
+      new ConfigService({
+        services: { bedrock: { model: 'global.openai.gpt-6-luna' } },
+      }),
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const result = await service.suggestTopicVocabulary({
+      topic: 'travel',
+      limit: 1,
+    });
+    expect(result.source).toBe('bedrock');
+    expect(result.suggestions[0].word).toBe('reservation');
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
   const originalFetch = global.fetch;
   const availableVocabulary = {
     findByWord: jest.fn().mockResolvedValue(null),

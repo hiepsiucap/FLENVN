@@ -16,7 +16,7 @@ import {
 } from './dto/pagination.dto';
 import { SendMessageDto } from './dto/send-message.dto';
 import { UpdateConversationDto } from './dto/update-conversation.dto';
-import { ChatHistoryMessage, GeminiChatService } from './gemini-chat.service';
+import { ChatHistoryMessage, BedrockChatService } from './bedrock-chat.service';
 
 @Injectable()
 export class AiChatService {
@@ -25,7 +25,7 @@ export class AiChatService {
     private readonly conversationRepository: Repository<AiConversation>,
     @InjectRepository(AiMessage)
     private readonly messageRepository: Repository<AiMessage>,
-    private readonly geminiChatService: GeminiChatService,
+    private readonly bedrockChatService: BedrockChatService,
     private readonly configService: ConfigService,
   ) {}
 
@@ -161,8 +161,8 @@ export class AiChatService {
       );
     }
 
-    const history = await this.loadGeminiHistory(conversationId);
-    const result = await this.geminiChatService.generateReply(
+    const history = await this.loadChatHistory(conversationId);
+    const result = await this.bedrockChatService.generateReply(
       history,
       conversation.targetLanguage,
       conversation.englishLevel,
@@ -229,7 +229,7 @@ export class AiChatService {
     return conversation;
   }
 
-  private async loadGeminiHistory(
+  private async loadChatHistory(
     conversationId: string,
   ): Promise<ChatHistoryMessage[]> {
     const maxMessages = this.configService.get<number>(
@@ -279,7 +279,7 @@ export class AiChatService {
     return {
       userMessage: this.toPublicMessage(userMessage),
       assistantMessage: this.toPublicMessage(assistantMessage),
-      provider: 'gemini' as const,
+      provider: 'bedrock' as const,
       model: assistantMessage.model,
     };
   }

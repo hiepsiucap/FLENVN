@@ -68,26 +68,20 @@ export const validationSchema = Joi.object({
     .default('standard'),
   AWS_SES_REGION: Joi.string().optional(),
 
-  // OpenAI Configuration
-  OPENAI_API_KEY: Joi.string().allow('').optional(),
-  OPENAI_MODEL: Joi.string().default('gpt-3.5-turbo'),
-  OPENAI_IMAGE_MODEL: Joi.string().default('gpt-image-1'),
-  OPENAI_MAX_TOKENS: Joi.number().default(1000),
-  OPENAI_TEMPERATURE: Joi.number().min(0).max(2).default(0.7),
-
-  // Google Vertex AI Configuration
-  GOOGLE_CLOUD_PROJECT: Joi.string().when('AUTO_LABELING_ENABLED', {
-    is: 'true',
-    then: Joi.required(),
-    otherwise: Joi.string().allow('').optional(),
-  }),
-  GOOGLE_CLOUD_LOCATION: Joi.string().default('global'),
-  GOOGLE_VERTEX_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
-  GOOGLE_VERTEX_FALLBACK_MODEL: Joi.string().default('gemini-3.5-flash'),
-  GOOGLE_VERTEX_MAX_OUTPUT_TOKENS: Joi.number()
+  // Bedrock learning AI
+  AWS_BEDROCK_REGION: Joi.string().default('us-east-1'),
+  AWS_BEDROCK_MODEL: Joi.string().default('global.openai.gpt-6-luna'),
+  AWS_BEDROCK_FALLBACK_MODEL: Joi.string().optional(),
+  AWS_BEDROCK_MAX_OUTPUT_TOKENS: Joi.number()
     .integer()
     .min(100)
+    .max(16000)
     .default(3000),
+  AWS_BEDROCK_TIMEOUT_MS: Joi.number()
+    .integer()
+    .min(1000)
+    .max(120000)
+    .default(30000),
   SUPADATA_API_KEY: Joi.string().allow('').optional(),
   SUPADATA_BASE_URL: Joi.string().uri().default('https://api.supadata.ai'),
   SUPADATA_REQUEST_TIMEOUT_MS: Joi.number()
@@ -105,7 +99,7 @@ export const validationSchema = Joi.object({
       then: Joi.required(),
       otherwise: Joi.string().uri().allow('').default(''),
     }),
-  AUTO_LABELING_GEMINI_TIMEOUT_MS: Joi.number()
+  AUTO_LABELING_TIMEOUT_MS: Joi.number()
     .integer()
     .min(1000)
     .max(60000)

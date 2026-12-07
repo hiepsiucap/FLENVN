@@ -1,6 +1,19 @@
 import { registerAs } from '@nestjs/config';
 
 export default registerAs('services', () => ({
+  bedrock: {
+    region: process.env.AWS_BEDROCK_REGION || 'us-east-1',
+    model: process.env.AWS_BEDROCK_MODEL || 'global.openai.gpt-6-luna',
+    fallbackModel:
+      process.env.AWS_BEDROCK_FALLBACK_MODEL ||
+      process.env.AWS_BEDROCK_MODEL ||
+      'global.openai.gpt-6-luna',
+    maxOutputTokens: parseInt(
+      process.env.AWS_BEDROCK_MAX_OUTPUT_TOKENS || '3000',
+      10,
+    ),
+    timeoutMs: parseInt(process.env.AWS_BEDROCK_TIMEOUT_MS || '30000', 10),
+  },
   // AWS Configuration
   aws: {
     region: process.env.AWS_REGION || 'us-east-1',
@@ -24,28 +37,6 @@ export default registerAs('services', () => ({
     },
   },
 
-  // OpenAI Configuration
-  openai: {
-    apiKey: process.env.OPENAI_API_KEY,
-    model: process.env.OPENAI_MODEL || 'gpt-3.5-turbo',
-    imageModel: process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1',
-    maxTokens: parseInt(process.env.OPENAI_MAX_TOKENS || '1000', 10),
-    temperature: parseFloat(process.env.OPENAI_TEMPERATURE || '0.7'),
-  },
-
-  // Google Vertex AI Configuration
-  vertex: {
-    project: process.env.GOOGLE_CLOUD_PROJECT,
-    location: process.env.GOOGLE_CLOUD_LOCATION || 'global',
-    model: process.env.GOOGLE_VERTEX_MODEL || 'gemini-3.5-flash-lite',
-    fallbackModel:
-      process.env.GOOGLE_VERTEX_FALLBACK_MODEL || 'gemini-3.5-flash',
-    maxOutputTokens: parseInt(
-      process.env.GOOGLE_VERTEX_MAX_OUTPUT_TOKENS || '3000',
-      10,
-    ),
-  },
-
   supadata: {
     apiKey: process.env.SUPADATA_API_KEY,
     baseUrl: process.env.SUPADATA_BASE_URL || 'https://api.supadata.ai',
@@ -58,8 +49,10 @@ export default registerAs('services', () => ({
   autoLabeling: {
     enabled: process.env.AUTO_LABELING_ENABLED === 'true',
     queueUrl: process.env.AUTO_LABELING_QUEUE_URL || '',
-    geminiTimeoutMs: parseInt(
-      process.env.AUTO_LABELING_GEMINI_TIMEOUT_MS || '20000',
+    timeoutMs: parseInt(
+      process.env.AUTO_LABELING_TIMEOUT_MS ||
+        process.env.AUTO_LABELING_GEMINI_TIMEOUT_MS ||
+        '20000',
       10,
     ),
     pendingRecoveryMinutes: parseInt(
