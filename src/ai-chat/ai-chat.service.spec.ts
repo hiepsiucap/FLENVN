@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { AiChatService } from './ai-chat.service';
 import { AiConversation } from './ai-conversation.entity';
 import { AiMessage, AiMessageRole } from './ai-message.entity';
-import { GeminiChatService } from './gemini-chat.service';
+import { BedrockChatService } from './bedrock-chat.service';
 
 describe('AiChatService', () => {
   const conversation = {
@@ -19,21 +19,23 @@ describe('AiChatService', () => {
 
   const createHarness = () => {
     const conversationRepository = {
-      create: jest.fn((value) => value),
-      save: jest.fn(async (value) => value),
+      create: jest.fn((value: Partial<AiConversation>) => value),
+      save: jest.fn((value: Partial<AiConversation>) => Promise.resolve(value)),
       findOne: jest.fn().mockResolvedValue({ ...conversation }),
       remove: jest.fn(),
-    } as unknown as jest.Mocked<Repository<AiConversation>>;
+    };
     const messageRepository = {
-      create: jest.fn((value) => value),
-      save: jest.fn(async (value: Partial<AiMessage>) => ({
-        ...value,
-        id:
-          value.role === AiMessageRole.USER
-            ? 'user-message-1'
-            : 'assistant-message-1',
-        createdAt: new Date(),
-      })),
+      create: jest.fn((value: Partial<AiMessage>) => value),
+      save: jest.fn((value: Partial<AiMessage>) =>
+        Promise.resolve({
+          ...value,
+          id:
+            value.role === AiMessageRole.USER
+              ? 'user-message-1'
+              : 'assistant-message-1',
+          createdAt: new Date(),
+        }),
+      ),
       findOne: jest.fn().mockResolvedValue(null),
       find: jest.fn().mockResolvedValue([
         {
@@ -43,15 +45,15 @@ describe('AiChatService', () => {
           createdAt: new Date(),
         },
       ]),
-    } as unknown as jest.Mocked<Repository<AiMessage>>;
-    const geminiChatService = {
+    };
+    const bedrockChatService = {
       generateReply: jest.fn().mockResolvedValue({
         content: 'They are used differently.',
-        model: 'gemini-primary',
+        model: 'luna-primary',
         inputTokens: 10,
         outputTokens: 5,
       }),
-    } as unknown as jest.Mocked<GeminiChatService>;
+    };
     const configService = {
       get: jest.fn((key: string, fallback?: unknown) => {
         const values: Record<string, number> = {
@@ -65,14 +67,14 @@ describe('AiChatService', () => {
 
     return {
       service: new AiChatService(
-        conversationRepository,
-        messageRepository,
-        geminiChatService,
+        conversationRepository as unknown as Repository<AiConversation>,
+        messageRepository as unknown as Repository<AiMessage>,
+        bedrockChatService as unknown as BedrockChatService,
         configService,
       ),
       conversationRepository,
       messageRepository,
-      geminiChatService,
+      bedrockChatService,
     };
   };
 
@@ -91,7 +93,7 @@ describe('AiChatService', () => {
     const {
       service,
       messageRepository,
-      geminiChatService,
+      bedrockChatService,
       conversationRepository,
     } = createHarness();
 
@@ -100,7 +102,7 @@ describe('AiChatService', () => {
       clientMessageId: '014900a8-7040-4f85-9867-c2c788ddc553',
     });
 
-    expect(geminiChatService.generateReply).toHaveBeenCalledWith(
+    expect(bedrockChatService.generateReply).toHaveBeenCalledWith(
       [{ role: AiMessageRole.USER, content: 'Explain say and tell' }],
       'vi',
       null,
@@ -110,13 +112,13 @@ describe('AiChatService', () => {
       expect.objectContaining({ title: 'Explain say and tell' }),
     );
     expect(result).toMatchObject({
-      provider: 'gemini',
-      model: 'gemini-primary',
+      provider: 'bedrock',
+      model: 'luna-primary',
     });
   });
 
   it('returns the existing exchange for an idempotent retry', async () => {
-    const { service, messageRepository, geminiChatService } = createHarness();
+    const { service, messageRepository, bedrockChatService } = createHarness();
     const userMessage = {
       id: 'user-message-1',
       conversationId: 'conversation-1',
@@ -129,7 +131,7 @@ describe('AiChatService', () => {
       conversationId: 'conversation-1',
       role: AiMessageRole.ASSISTANT,
       content: 'Hi!',
-      model: 'gemini-primary',
+      model: 'luna-primary',
       replyToMessageId: userMessage.id,
     } as AiMessage;
     messageRepository.findOne
@@ -148,7 +150,7 @@ describe('AiChatService', () => {
         content: 'Hi!',
       },
     });
-    expect(geminiChatService.generateReply).not.toHaveBeenCalled();
+    expect(bedrockChatService.generateReply).not.toHaveBeenCalled();
     expect(messageRepository.save).not.toHaveBeenCalled();
   });
 

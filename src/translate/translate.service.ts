@@ -5,17 +5,17 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import { LearningAiClient } from '../common/learning-ai-client';
 import { TranslateTextDto } from './dto/translate-text.dto';
 
-interface GeminiTranslationResponse {
+interface AiTranslationResponse {
   translatedText?: string;
   sourceLanguage?: string;
   sourcePinyin?: string;
   translatedPinyin?: string;
 }
 
-type ValidGeminiTranslation = GeminiTranslationResponse & {
+type ValidAiTranslation = AiTranslationResponse & {
   translatedText: string;
   sourceLanguage: string;
 };
@@ -28,37 +28,41 @@ function isChineseLanguage(language: string): boolean {
 export class TranslateService {
   private readonly logger = new Logger(TranslateService.name);
 
-  constructor(private readonly configService: ConfigService) {}
+  private readonly ai: LearningAiClient;
+
+  constructor(private readonly configService: ConfigService) {
+    this.ai = new LearningAiClient(configService);
+  }
 
   async translateText(dto: TranslateTextDto) {
     if (!dto.text.trim()) {
       throw new BadRequestException('Text must not be empty');
     }
 
-    const project = this.configService.get<string>('services.vertex.project');
-    if (!project) {
-      throw new InternalServerErrorException(
-        'Google Cloud project is not configured',
-      );
+    const configuredModel = this.configService.get<string>(
+      'services.bedrock.model',
+    );
+    if (!configuredModel) {
+      throw new InternalServerErrorException('Bedrock model is not configured');
     }
 
     const primaryModel = this.configService.get<string>(
-      'services.vertex.model',
-      'gemini-3.5-flash-lite',
+      'services.bedrock.model',
+      'global.openai.gpt-6-luna',
     );
     const fallbackModel = this.configService.get<string>(
-      'services.vertex.fallbackModel',
-      'gemini-3.5-flash',
+      'services.bedrock.fallbackModel',
+      'global.openai.gpt-6-luna',
     );
 
-    const primary = await this.translateWithGemini(dto, primaryModel);
+    const primary = await this.translateWithBedrock(dto, primaryModel);
     let result = primary;
-    const missingPinyin = (candidate: ValidGeminiTranslation): boolean =>
+    const missingPinyin = (candidate: ValidAiTranslation): boolean =>
       (isChineseLanguage(dto.sourceLanguage || candidate.sourceLanguage) &&
         !candidate.sourcePinyin) ||
       (isChineseLanguage(dto.targetLanguage) && !candidate.translatedPinyin);
     if (fallbackModel !== primaryModel && (!result || missingPinyin(result))) {
-      const fallback = await this.translateWithGemini(dto, fallbackModel);
+      const fallback = await this.translateWithBedrock(dto, fallbackModel);
       if (fallback && (!result || !missingPinyin(fallback))) {
         result = fallback;
       }
@@ -72,7 +76,7 @@ export class TranslateService {
       translatedText: result.translatedText,
       sourceLanguage: dto.sourceLanguage || result.sourceLanguage || 'auto',
       targetLanguage: dto.targetLanguage,
-      provider: 'gemini' as const,
+      provider: 'bedrock' as const,
       ...(isChineseLanguage(dto.sourceLanguage || result.sourceLanguage) &&
       result.sourcePinyin
         ? { sourcePinyin: result.sourcePinyin }
@@ -83,20 +87,13 @@ export class TranslateService {
     };
   }
 
-  private async translateWithGemini(
+  private async translateWithBedrock(
     dto: TranslateTextDto,
     model: string,
-  ): Promise<ValidGeminiTranslation | undefined> {
+  ): Promise<ValidAiTranslation | undefined> {
     try {
-      const client = new GoogleGenAI({
-        vertexai: true,
-        project: this.configService.get<string>('services.vertex.project'),
-        location: this.configService.get<string>(
-          'services.vertex.location',
-          'global',
-        ),
-      });
-      const response = await client.models.generateContent({
+      const client = this.ai;
+      const response = await client.generate({
         model,
         contents: this.buildPrompt(dto),
         config: {
@@ -118,7 +115,7 @@ export class TranslateService {
       });
 
       if (!response.text) return undefined;
-      const parsed = JSON.parse(response.text) as GeminiTranslationResponse;
+      const parsed = JSON.parse(response.text) as AiTranslationResponse;
       if (!parsed.translatedText?.trim() || !parsed.sourceLanguage?.trim()) {
         return undefined;
       }
@@ -130,7 +127,7 @@ export class TranslateService {
       };
     } catch (error) {
       this.logger.warn(
-        `Gemini translation model ${model} failed: ${
+        `Bedrock translation model ${model} failed: ${
           error instanceof Error ? error.message : 'Unknown error'
         }`,
       );

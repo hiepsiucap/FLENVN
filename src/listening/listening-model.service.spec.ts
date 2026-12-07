@@ -1,9 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 import { ListeningModelService } from './listening-model.service';
 const mockGenerateContent = jest.fn();
-jest.mock('@google/genai', () => ({
-  GoogleGenAI: jest.fn().mockImplementation(() => ({
-    models: { generateContent: mockGenerateContent },
+jest.mock('../common/learning-ai-client', () => ({
+  LearningAiClient: jest.fn().mockImplementation(() => ({
+    generate: mockGenerateContent,
   })),
 }));
 const content = Array.from({ length: 5 }, () => ({
@@ -16,7 +16,7 @@ const content = Array.from({ length: 5 }, () => ({
 function setup(project = 'test') {
   return new ListeningModelService(
     new ConfigService({
-      services: { vertex: { project, model: 'test-model' } },
+      services: { bedrock: { model: project } },
     }),
   );
 }
@@ -60,7 +60,7 @@ describe('AI listening generation', () => {
       setup().generate(['banana'], 'catch-details', 'easy'),
     ).rejects.toThrow();
   });
-  it('makes no provider call when Vertex is not configured', async () => {
+  it('makes no provider call when Bedrock is not configured', async () => {
     await expect(
       setup('').generate(['apple'], 'catch-details', 'easy'),
     ).rejects.toThrow();

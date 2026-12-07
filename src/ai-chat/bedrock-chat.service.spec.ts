@@ -1,33 +1,42 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import type { LearningAiRequest } from '../common/learning-ai-client';
+import { LearningAiClient } from '../common/learning-ai-client';
 import { AiMessageRole } from './ai-message.entity';
 import { EnglishLevel } from './dto/create-conversation.dto';
-import { GeminiChatService } from './gemini-chat.service';
+import { BedrockChatService } from './bedrock-chat.service';
 
-const mockGenerateContent = jest.fn();
+const mockGenerateContent = jest.fn<
+  Promise<{
+    text: string;
+    usageMetadata?: {
+      promptTokenCount?: number;
+      candidatesTokenCount?: number;
+    };
+  }>,
+  [LearningAiRequest]
+>();
 
-jest.mock('@google/genai', () => ({
-  GoogleGenAI: jest.fn().mockImplementation(() => ({
-    models: { generateContent: mockGenerateContent },
+jest.mock('../common/learning-ai-client', () => ({
+  LearningAiClient: jest.fn().mockImplementation(() => ({
+    generate: mockGenerateContent,
   })),
 }));
 
-describe('GeminiChatService', () => {
+describe('BedrockChatService', () => {
   afterEach(() => {
     mockGenerateContent.mockReset();
     jest.clearAllMocks();
   });
 
   const createService = (project = 'test-project') =>
-    new GeminiChatService({
+    new BedrockChatService({
       get: jest.fn((key: string, fallback?: unknown) => {
         const values: Record<string, unknown> = {
-          'services.vertex.project': project,
-          'services.vertex.location': 'global',
-          'services.vertex.model': 'gemini-primary',
-          'services.vertex.fallbackModel': 'gemini-fallback',
-          'services.vertex.maxOutputTokens': 1000,
+          'services.bedrock.region': 'global',
+          'services.bedrock.model': project ? 'luna-primary' : '',
+          'services.bedrock.fallbackModel': 'luna-fallback',
+          'services.bedrock.maxOutputTokens': 1000,
           'services.aiChat.timeoutMs': 5000,
         };
         return values[key] ?? fallback;
@@ -51,7 +60,7 @@ describe('GeminiChatService', () => {
       ),
     ).resolves.toEqual({
       content: 'Both words relate to speaking.',
-      model: 'gemini-primary',
+      model: 'luna-primary',
       inputTokens: 10,
       outputTokens: 7,
     });
@@ -61,10 +70,8 @@ describe('GeminiChatService', () => {
       { role: 'user', parts: [{ text: 'Explain say and tell' }] },
       { role: 'model', parts: [{ text: 'Certainly.' }] },
     ]);
-    expect(request.config.systemInstruction).toContain('CEFR level B1');
-    expect(GoogleGenAI).toHaveBeenCalledWith(
-      expect.objectContaining({ project: 'test-project', vertexai: true }),
-    );
+    expect(request.config?.systemInstruction).toContain('CEFR level B1');
+    expect(LearningAiClient).toHaveBeenCalledTimes(1);
   });
 
   it('uses a general instruction when englishLevel is omitted', async () => {
@@ -75,7 +82,7 @@ describe('GeminiChatService', () => {
       null,
     );
     expect(
-      mockGenerateContent.mock.calls[0][0].config.systemInstruction,
+      mockGenerateContent.mock.calls[0][0].config?.systemInstruction,
     ).toContain('general English learner');
   });
 
@@ -90,7 +97,7 @@ describe('GeminiChatService', () => {
         'vi',
         null,
       ),
-    ).resolves.toMatchObject({ model: 'gemini-fallback' });
+    ).resolves.toMatchObject({ model: 'luna-fallback' });
   });
 
   it('returns 503 when the provider is not configured', async () => {

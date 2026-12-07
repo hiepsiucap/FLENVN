@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { LearningAiClient } from '../common/learning-ai-client';
 import { ConfigService } from '@nestjs/config';
 import { InternalServerErrorException } from '@nestjs/common';
 import { TranslateService } from './translate.service';
@@ -8,9 +8,9 @@ const mockGenerateContent = jest.fn(
     Promise.resolve({ text: request.contents }),
 );
 
-jest.mock('@google/genai', () => ({
-  GoogleGenAI: jest.fn().mockImplementation(() => ({
-    models: { generateContent: mockGenerateContent },
+jest.mock('../common/learning-ai-client', () => ({
+  LearningAiClient: jest.fn().mockImplementation(() => ({
+    generate: mockGenerateContent,
   })),
 }));
 
@@ -24,16 +24,15 @@ describe('TranslateService', () => {
     new TranslateService({
       get: jest.fn((key: string, defaultValue?: unknown) => {
         const values: Record<string, unknown> = {
-          'services.vertex.project': project,
-          'services.vertex.location': 'global',
-          'services.vertex.model': 'gemini-primary',
-          'services.vertex.fallbackModel': 'gemini-fallback',
+          'services.bedrock.region': 'global',
+          'services.bedrock.model': project ? 'luna-primary' : '',
+          'services.bedrock.fallbackModel': 'luna-fallback',
         };
         return values[key] ?? defaultValue;
       }),
     } as unknown as ConfigService);
 
-  it('uses context but asks Gemini to translate only text', async () => {
+  it('uses context but asks the model to translate only text', async () => {
     mockGenerateContent.mockResolvedValue({
       text: JSON.stringify({
         translatedText: 'bờ sông',
@@ -52,15 +51,13 @@ describe('TranslateService', () => {
       translatedText: 'bờ sông',
       sourceLanguage: 'en',
       targetLanguage: 'vi',
-      provider: 'gemini',
+      provider: 'bedrock',
     });
 
     const request = mockGenerateContent.mock.calls[0][0];
     expect(request.contents).toContain('We sat on the bank of the river.');
     expect(request.contents).toContain('Translate only the value of "text"');
-    expect(GoogleGenAI).toHaveBeenCalledWith(
-      expect.objectContaining({ vertexai: true, project: 'test-project' }),
-    );
+    expect(LearningAiClient).toHaveBeenCalledTimes(1);
   });
 
   it('works without context', async () => {
@@ -144,7 +141,7 @@ describe('TranslateService', () => {
       targetLanguage: 'vi',
     });
 
-    expect(mockGenerateContent.mock.calls[1][0].model).toBe('gemini-fallback');
+    expect(mockGenerateContent.mock.calls[1][0].model).toBe('luna-fallback');
   });
 
   it('fails clearly when Vertex AI is not configured', async () => {

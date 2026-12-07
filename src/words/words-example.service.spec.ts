@@ -6,9 +6,9 @@ const mockGenerateContent = jest.fn(
     Promise.resolve({ text: request.contents }),
 );
 
-jest.mock('@google/genai', () => ({
-  GoogleGenAI: jest.fn().mockImplementation(() => ({
-    models: { generateContent: mockGenerateContent },
+jest.mock('../common/learning-ai-client', () => ({
+  LearningAiClient: jest.fn().mockImplementation(() => ({
+    generate: mockGenerateContent,
   })),
 }));
 
@@ -22,10 +22,10 @@ describe('WordsExampleService', () => {
     new WordsExampleService({
       get: jest.fn((key: string, defaultValue?: unknown) => {
         const values: Record<string, unknown> = {
-          'services.vertex.project': 'test-project',
-          'services.vertex.location': 'global',
-          'services.vertex.model': 'gemini-3.5-flash-lite',
-          'services.vertex.fallbackModel': 'gemini-3.5-flash',
+          'services.bedrock.model': 'test-project',
+          'services.bedrock.region': 'global',
+          'services.bedrock.model': 'global.openai.gpt-6-luna',
+          'services.bedrock.fallbackModel': 'global.openai.gpt-6-luna-fallback',
         };
         return values[key] ?? defaultValue;
       }),
@@ -43,7 +43,7 @@ describe('WordsExampleService', () => {
     ],
   };
 
-  it('uses Gemini Flash Lite when its result is valid', async () => {
+  it('uses Luna primary model when its result is valid', async () => {
     mockGenerateContent.mockResolvedValue({
       text: JSON.stringify(validOutput),
     });
@@ -53,12 +53,12 @@ describe('WordsExampleService', () => {
     ).resolves.toEqual(
       validOutput.suggestions.map((suggestion) => ({
         ...suggestion,
-        source: 'vertex',
+        source: 'bedrock',
       })),
     );
     expect(mockGenerateContent).toHaveBeenCalledTimes(1);
     expect(mockGenerateContent.mock.calls[0][0].model).toBe(
-      'gemini-3.5-flash-lite',
+      'global.openai.gpt-6-luna',
     );
   });
 
@@ -109,7 +109,7 @@ describe('WordsExampleService', () => {
     );
   });
 
-  it('uses Gemini Flash fallback when Lite returns unaccented Vietnamese', async () => {
+  it('uses Luna fallback when Lite returns unaccented Vietnamese', async () => {
     const unaccentedOutput = {
       suggestions: [
         {
@@ -128,15 +128,17 @@ describe('WordsExampleService', () => {
     ).resolves.toEqual(
       validOutput.suggestions.map((suggestion) => ({
         ...suggestion,
-        source: 'vertex',
+        source: 'bedrock',
       })),
     );
     expect(mockGenerateContent).toHaveBeenCalledTimes(2);
-    expect(mockGenerateContent.mock.calls[1][0].model).toBe('gemini-3.5-flash');
+    expect(mockGenerateContent.mock.calls[1][0].model).toBe(
+      'global.openai.gpt-6-luna-fallback',
+    );
   });
 
-  it('returns no suggestions when both Vertex models fail', async () => {
-    mockGenerateContent.mockRejectedValue(new Error('Vertex unavailable'));
+  it('returns no suggestions when both Bedrock models fail', async () => {
+    mockGenerateContent.mockRejectedValue(new Error('Bedrock unavailable'));
 
     await expect(
       createService().generateSuggestions('bright', 'vi'),

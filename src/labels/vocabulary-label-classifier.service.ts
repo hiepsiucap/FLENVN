@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import { LearningAiClient } from '../common/learning-ai-client';
 import type { FlashCard } from '../flashcards/flashcard.entity';
 import {
   ClassifiedLabel,
@@ -20,19 +20,23 @@ interface ClassificationResponse {
 export class VocabularyLabelClassifierService {
   private readonly logger = new Logger(VocabularyLabelClassifierService.name);
 
-  constructor(private readonly configService: ConfigService) {}
+  private readonly ai: LearningAiClient;
+
+  constructor(private readonly configService: ConfigService) {
+    this.ai = new LearningAiClient(configService);
+  }
 
   async classify(flashcard: FlashCard): Promise<ClassifiedLabel[] | undefined> {
     const primaryModel = this.configService.get<string>(
-      'services.vertex.model',
-      'gemini-3.5-flash-lite',
+      'services.bedrock.model',
+      'global.openai.gpt-6-luna',
     );
     const primary = await this.classifyWithModel(flashcard, primaryModel);
     if (primary !== undefined) return primary;
 
     const fallbackModel = this.configService.get<string>(
-      'services.vertex.fallbackModel',
-      'gemini-3.5-flash',
+      'services.bedrock.fallbackModel',
+      'global.openai.gpt-6-luna',
     );
     if (fallbackModel === primaryModel) return undefined;
 
@@ -46,22 +50,17 @@ export class VocabularyLabelClassifierService {
     flashcard: FlashCard,
     model: string,
   ): Promise<ClassifiedLabel[] | undefined> {
-    const project = this.configService.get<string>('services.vertex.project');
-    if (!project) {
-      this.logger.warn('Skipping vocabulary labeling: Vertex project is unset');
+    const configuredModel = this.configService.get<string>(
+      'services.bedrock.model',
+    );
+    if (!configuredModel) {
+      this.logger.warn('Skipping vocabulary labeling: Bedrock model is unset');
       return undefined;
     }
 
     try {
-      const client = new GoogleGenAI({
-        vertexai: true,
-        project,
-        location: this.configService.get<string>(
-          'services.vertex.location',
-          'global',
-        ),
-      });
-      const response = await client.models.generateContent({
+      const client = this.ai;
+      const response = await client.generate({
         model,
         contents: this.buildPrompt(flashcard),
         config: {
@@ -71,7 +70,7 @@ export class VocabularyLabelClassifierService {
           responseJsonSchema: this.buildSchema(),
           httpOptions: {
             timeout: this.configService.get<number>(
-              'services.autoLabeling.geminiTimeoutMs',
+              'services.autoLabeling.timeoutMs',
               20000,
             ),
           },
@@ -80,7 +79,7 @@ export class VocabularyLabelClassifierService {
       return this.parse(response.text);
     } catch (error) {
       this.logger.warn(
-        `Gemini labeling model ${model} failed: ${
+        `Bedrock labeling model ${model} failed: ${
           error instanceof Error ? error.message : 'Unknown error'
         }`,
       );

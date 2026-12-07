@@ -150,3 +150,9 @@ Destroy the stack:
 ```bash
 npx cdk destroy
 ```
+
+### Bedrock Luna integration
+
+The instance role now includes `bedrock:InvokeModel` scoped to the `global.openai.gpt-6-luna` inference profile in `us-east-1` and its destination foundation model across AWS Regions. Global inference can process requests outside Singapore. Review the resulting policy and `cdk diff` before applying it to production; organizational policies must permit the destination Regions. This change keeps PostgreSQL on EC2.
+
+Use the `AWS_BEDROCK_*` variables in the root `.env.example`. They are independent of the S3/Polly region. The SDK obtains role credentials automatically. An ACTIVE inference profile does not guarantee model access: the initial live invocation was blocked by pending AWS account verification.

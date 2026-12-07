@@ -131,25 +131,6 @@ export class AppConfigService {
     return this.configService.get<string>('services.aws.s3.bucket', '');
   }
 
-  get openaiApiKey(): string {
-    return this.configService.get<string>('services.openai.apiKey', '');
-  }
-
-  get openaiModel(): string {
-    return this.configService.get<string>(
-      'services.openai.model',
-      'gpt-3.5-turbo',
-    );
-  }
-
-  get openaiMaxTokens(): number {
-    return this.configService.get<number>('services.openai.maxTokens', 1000);
-  }
-
-  get openaiTemperature(): number {
-    return this.configService.get<number>('services.openai.temperature', 0.7);
-  }
-
   get emailFrom(): string {
     return this.configService.get<string>(
       'services.email.from',
@@ -189,10 +170,6 @@ export class AppConfigService {
       this.configService.get('services.aws.accessKeyId') &&
       this.configService.get('services.aws.secretAccessKey')
     );
-  }
-
-  hasOpenaiConfig(): boolean {
-    return !!this.configService.get('services.openai.apiKey');
   }
 
   hasEmailConfig(): boolean {

@@ -1,29 +1,29 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import { LearningAiClient } from '../common/learning-ai-client';
 import { validateListeningContent } from './listening-content';
 import type { GenerateListeningDto } from './listening.dto';
 
 @Injectable()
 export class ListeningModelService {
-  constructor(private readonly config: ConfigService) {}
+  private readonly ai: LearningAiClient;
+
+  constructor(private readonly config: ConfigService) {
+    this.ai = new LearningAiClient(config);
+  }
   async generate(
     words: string[],
     game: GenerateListeningDto['game'],
     difficulty: GenerateListeningDto['difficulty'],
   ) {
-    const project = this.config.get<string>('services.vertex.project');
-    if (!project)
+    const configuredModel = this.config.get<string>('services.bedrock.model');
+    if (!configuredModel)
       throw new ServiceUnavailableException('AI provider is not configured');
-    const client = new GoogleGenAI({
-      vertexai: true,
-      project,
-      location: this.config.get<string>('services.vertex.location', 'global'),
-    });
-    const response = await client.models.generateContent({
+    const client = this.ai;
+    const response = await client.generate({
       model: this.config.get<string>(
-        'services.vertex.model',
-        'gemini-3.5-flash-lite',
+        'services.bedrock.model',
+        'global.openai.gpt-6-luna',
       ),
       contents: JSON.stringify({ vocabulary: words, game, difficulty }),
       config: {

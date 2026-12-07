@@ -123,7 +123,7 @@ export class AiChatController {
       ttl: 60000,
     },
   })
-  @ApiOperation({ summary: 'Send a message to Gemini' })
+  @ApiOperation({ summary: 'Send a message to the AI learning assistant' })
   sendMessage(
     @CurrentUser() user: User,
     @Param('conversationId', ParseUUIDPipe) conversationId: string,

@@ -340,3 +340,21 @@ Record metrics and logs without sensitive message content:
 ## 15. Recommendation
 
 Implement the non-streaming MVP through Phases 1–3 first. Keep chat separate from translation, store history in PostgreSQL, and include cursor pagination and idempotency from the beginning. After measuring real-world latency and validating the user experience, add SSE streaming in Phase 4 without changing the core schema.
+
+## AWS Luna migration (2026-12-03)
+
+The implementation on `feature-aws-service-migration` replaces Google Vertex AI and direct OpenAI learning requests with GPT-6 Luna through the AWS Bedrock Converse API. This supersedes the provider-specific recommendations above. PostgreSQL remains on EC2; this change does not provision RDS or replace image search, grammar correction, or YouTube transcript providers.
+
+Configuration is documented in `.env.example`: `AWS_BEDROCK_REGION=us-east-1`, `AWS_BEDROCK_MODEL=global.openai.gpt-6-luna`, a bounded timeout, and output-token limits. The runtime uses the AWS SDK default credential chain; the EC2 instance role must have `bedrock:InvokeModel` for the profile and destination foundation model. The CDK stack includes a Luna-specific policy. Do not deploy the entire stack merely to update an existing role without reviewing `cdk diff`.
+
+The shared adapter preserves chat history and usage metadata, applies the timeout to SDK retries, disables reasoning for predictable cost, rejects partial/filtered responses, and checks JSON before downstream feature validation. Definitions, contextual translation (including Chinese pinyin), topic vocabulary, collection, labeling, and listening content use it. JSON schemas remain in the prompts, with application validation; this does not claim native strict-schema enforcement.
+
+The additive `AddBedrockLabelSource1723290000000` migration retains historical Gemini provenance and adds `bedrock` for new labels. Run migrations before enabling the worker. Rolling back the application leaves the additive enum value and historical labels intact. API provider/source metadata now identifies Bedrock; deploy consumers accepting the new value first.
+
+Validation in this session: backend build and 160 tests passed; CDK build and synthesis passed. The default CDK SSH rule still produces its existing warning. SDK boundary tests cover role/history mapping, token usage, incomplete responses, invalid JSON, and labeling provenance. Feature tests cover context, Vietnamese diacritics, pinyin, fallback, and topic generation without an OpenAI key.
+
+Live access: the account listed both Luna inference profiles as ACTIVE, but a small Converse request returned AccessDeniedException because AWS account verification is pending. Production cutover and live bilingual quality evaluation are not complete. No production configuration or resources have been changed. Retry a small test after AWS completes verification; do not infer invocation permission from an ACTIVE profile alone.
+
+Before cutover: verify credit eligibility for this specific OpenAI model, test representative learning outputs, apply the role policy and additive migration to the intended environment, preserve the current release/configuration for rollback, then smoke-test login, word lookup, explicit saving, chat, labeling, and listening. No production data or secrets belong in these checks.
+
+Release check on 2026-12-07: the renewed session reached Bedrock, but the Global Luna invocation returned AccessDeniedException: `openai.gpt-6-luna is not available for this account`, with AWS Sales listed for access options. The migration must remain a draft until model access and live quality are verified. The independent frontend can deploy against the existing word-lookup API. Local build and all 160 backend tests passed again on this date.
