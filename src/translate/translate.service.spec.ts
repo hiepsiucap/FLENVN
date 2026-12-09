@@ -20,11 +20,15 @@ describe('TranslateService', () => {
     jest.clearAllMocks();
   });
 
-  const createService = (project: string | undefined = 'test-project') =>
+  const createService = (
+    project: string | undefined = 'test-project',
+    apiKey?: string,
+  ) =>
     new TranslateService({
       get: jest.fn((key: string, defaultValue?: unknown) => {
         const values: Record<string, unknown> = {
           'services.vertex.project': project,
+          'services.vertex.apiKey': apiKey,
           'services.vertex.location': 'global',
           'services.vertex.model': 'gemini-primary',
           'services.vertex.fallbackModel': 'gemini-fallback',
@@ -32,6 +36,25 @@ describe('TranslateService', () => {
         return values[key] ?? defaultValue;
       }),
     } as unknown as ConfigService);
+
+  it('translates with an AI Studio key without a Cloud project', async () => {
+    mockGenerateContent.mockResolvedValue({
+      text: JSON.stringify({
+        translatedText: 'Xin chào',
+        sourceLanguage: 'en',
+      }),
+    });
+    await expect(
+      createService('', 'test-key').translateText({
+        text: 'Hello',
+        targetLanguage: 'vi',
+      }),
+    ).resolves.toMatchObject({ translatedText: 'Xin chào' });
+    expect(GoogleGenAI).toHaveBeenCalledWith({
+      apiKey: 'test-key',
+      vertexai: false,
+    });
+  });
 
   it('uses context but asks Gemini to translate only text', async () => {
     mockGenerateContent.mockResolvedValue({

@@ -4,7 +4,10 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import {
+  createGeminiClient,
+  isGeminiConfigured,
+} from '../common/gemini-client';
 import { EnglishLevel } from './dto/create-conversation.dto';
 import { AiMessageRole } from './ai-message.entity';
 
@@ -36,8 +39,7 @@ export class GeminiChatService {
     targetLanguage: string,
     englishLevel: EnglishLevel | null,
   ): Promise<GeminiChatResult> {
-    const project = this.configService.get<string>('services.vertex.project');
-    if (!project) {
+    if (!isGeminiConfigured(this.configService)) {
       throw new ServiceUnavailableException(
         'AI chat provider is not configured',
       );
@@ -87,14 +89,7 @@ export class GeminiChatService {
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const client = new GoogleGenAI({
-        vertexai: true,
-        project: this.configService.get<string>('services.vertex.project'),
-        location: this.configService.get<string>(
-          'services.vertex.location',
-          'global',
-        ),
-      });
+      const client = createGeminiClient(this.configService);
       const response = await client.models.generateContent({
         model,
         contents: history.map((message) => ({

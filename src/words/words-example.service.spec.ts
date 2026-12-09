@@ -18,11 +18,12 @@ describe('WordsExampleService', () => {
     jest.restoreAllMocks();
   });
 
-  const createService = () =>
+  const createService = (project = 'test-project', apiKey?: string) =>
     new WordsExampleService({
       get: jest.fn((key: string, defaultValue?: unknown) => {
         const values: Record<string, unknown> = {
-          'services.vertex.project': 'test-project',
+          'services.vertex.project': project,
+          'services.vertex.apiKey': apiKey,
           'services.vertex.location': 'global',
           'services.vertex.model': 'gemini-3.5-flash-lite',
           'services.vertex.fallbackModel': 'gemini-3.5-flash',
@@ -42,6 +43,15 @@ describe('WordsExampleService', () => {
       },
     ],
   };
+
+  it('returns word suggestions with an API key and no Vertex project', async () => {
+    mockGenerateContent.mockResolvedValue({
+      text: JSON.stringify(validOutput),
+    });
+    await expect(
+      createService('', 'test-key').generateSuggestions('bright', 'vi'),
+    ).resolves.toHaveLength(1);
+  });
 
   it('uses Gemini Flash Lite when its result is valid', async () => {
     mockGenerateContent.mockResolvedValue({
