@@ -1,6 +1,9 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import {
+  createGeminiClient,
+  isGeminiConfigured,
+} from '../common/gemini-client';
 import { validateListeningContent } from './listening-content';
 import type { GenerateListeningDto } from './listening.dto';
 
@@ -12,14 +15,9 @@ export class ListeningModelService {
     game: GenerateListeningDto['game'],
     difficulty: GenerateListeningDto['difficulty'],
   ) {
-    const project = this.config.get<string>('services.vertex.project');
-    if (!project)
+    if (!isGeminiConfigured(this.config))
       throw new ServiceUnavailableException('AI provider is not configured');
-    const client = new GoogleGenAI({
-      vertexai: true,
-      project,
-      location: this.config.get<string>('services.vertex.location', 'global'),
-    });
+    const client = createGeminiClient(this.config);
     const response = await client.models.generateContent({
       model: this.config.get<string>(
         'services.vertex.model',

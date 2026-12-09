@@ -4,7 +4,10 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import {
+  createGeminiClient,
+  isGeminiConfigured,
+} from '../common/gemini-client';
 import { VocabularyCandidateType } from './dto/collect-vocabulary.dto';
 
 export interface VocabularyCandidate {
@@ -27,14 +30,9 @@ export class VocabularyCollectorModelService {
     source: 'conversation' | 'topic',
     language: string,
   ): Promise<VocabularyCandidate[]> {
-    const project = this.config.get<string>('services.vertex.project');
-    if (!project)
+    if (!isGeminiConfigured(this.config))
       throw new ServiceUnavailableException('AI provider is not configured');
-    const client = new GoogleGenAI({
-      vertexai: true,
-      project,
-      location: this.config.get<string>('services.vertex.location', 'global'),
-    });
+    const client = createGeminiClient(this.config);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30000);
     try {

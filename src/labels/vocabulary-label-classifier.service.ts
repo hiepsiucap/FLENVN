@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import {
+  createGeminiClient,
+  isGeminiConfigured,
+} from '../common/gemini-client';
 import type { FlashCard } from '../flashcards/flashcard.entity';
 import {
   ClassifiedLabel,
@@ -46,21 +49,15 @@ export class VocabularyLabelClassifierService {
     flashcard: FlashCard,
     model: string,
   ): Promise<ClassifiedLabel[] | undefined> {
-    const project = this.configService.get<string>('services.vertex.project');
-    if (!project) {
-      this.logger.warn('Skipping vocabulary labeling: Vertex project is unset');
+    if (!isGeminiConfigured(this.configService)) {
+      this.logger.warn(
+        'Skipping vocabulary labeling: Gemini provider is unset',
+      );
       return undefined;
     }
 
     try {
-      const client = new GoogleGenAI({
-        vertexai: true,
-        project,
-        location: this.configService.get<string>(
-          'services.vertex.location',
-          'global',
-        ),
-      });
+      const client = createGeminiClient(this.configService);
       const response = await client.models.generateContent({
         model,
         contents: this.buildPrompt(flashcard),

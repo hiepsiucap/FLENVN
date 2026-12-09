@@ -5,7 +5,18 @@ import { AiMessageRole } from './ai-message.entity';
 import { EnglishLevel } from './dto/create-conversation.dto';
 import { GeminiChatService } from './gemini-chat.service';
 
-const mockGenerateContent = jest.fn();
+const mockGenerateContent = jest.fn<
+  (request: {
+    contents: unknown[];
+    config: { systemInstruction: string };
+  }) => Promise<{
+    text: string;
+    usageMetadata?: {
+      promptTokenCount: number;
+      candidatesTokenCount: number;
+    };
+  }>
+>();
 
 jest.mock('@google/genai', () => ({
   GoogleGenAI: jest.fn().mockImplementation(() => ({
@@ -19,11 +30,12 @@ describe('GeminiChatService', () => {
     jest.clearAllMocks();
   });
 
-  const createService = (project = 'test-project') =>
+  const createService = (project = 'test-project', apiKey?: string) =>
     new GeminiChatService({
       get: jest.fn((key: string, fallback?: unknown) => {
         const values: Record<string, unknown> = {
           'services.vertex.project': project,
+          'services.vertex.apiKey': apiKey,
           'services.vertex.location': 'global',
           'services.vertex.model': 'gemini-primary',
           'services.vertex.fallbackModel': 'gemini-fallback',
@@ -33,6 +45,21 @@ describe('GeminiChatService', () => {
         return values[key] ?? fallback;
       }),
     } as unknown as ConfigService);
+
+  it('replies using an API key even when a Vertex project is also set', async () => {
+    mockGenerateContent.mockResolvedValue({ text: 'Hello!' });
+    await expect(
+      createService('old-project', 'test-key').generateReply(
+        [{ role: AiMessageRole.USER, content: 'Hello' }],
+        'vi',
+        null,
+      ),
+    ).resolves.toMatchObject({ content: 'Hello!' });
+    expect(GoogleGenAI).toHaveBeenCalledWith({
+      apiKey: 'test-key',
+      vertexai: false,
+    });
+  });
 
   it('maps chat roles and applies optional learning preferences', async () => {
     mockGenerateContent.mockResolvedValue({
@@ -56,7 +83,14 @@ describe('GeminiChatService', () => {
       outputTokens: 7,
     });
 
-    const request = mockGenerateContent.mock.calls[0][0];
+    const request = (
+      mockGenerateContent.mock.calls as unknown as [
+        { contents: unknown[]; config: { systemInstruction: string } },
+      ][]
+    )[0][0] as {
+      contents: unknown[];
+      config: { systemInstruction: string };
+    };
     expect(request.contents).toEqual([
       { role: 'user', parts: [{ text: 'Explain say and tell' }] },
       { role: 'model', parts: [{ text: 'Certainly.' }] },
@@ -75,7 +109,15 @@ describe('GeminiChatService', () => {
       null,
     );
     expect(
-      mockGenerateContent.mock.calls[0][0].config.systemInstruction,
+      (
+        (
+          mockGenerateContent.mock.calls as unknown as [
+            { contents: unknown[]; config: { systemInstruction: string } },
+          ][]
+        )[0][0] as {
+          config: { systemInstruction: string };
+        }
+      ).config.systemInstruction,
     ).toContain('general English learner');
   });
 

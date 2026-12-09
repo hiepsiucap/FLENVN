@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import {
+  createGeminiClient,
+  isGeminiConfigured,
+} from '../common/gemini-client';
 
 export interface OpenAiWordSuggestion {
   partOfSpeech: string;
@@ -128,18 +131,10 @@ export class WordsExampleService {
     model: string,
     sourceLanguage: 'en' | 'vi' | 'zh',
   ): Promise<ContextualWordExplanation | undefined> {
-    const project = this.configService.get<string>('services.vertex.project');
-    if (!project) return undefined;
+    if (!isGeminiConfigured(this.configService)) return undefined;
 
     try {
-      const client = new GoogleGenAI({
-        vertexai: true,
-        project,
-        location: this.configService.get<string>(
-          'services.vertex.location',
-          'global',
-        ),
-      });
+      const client = createGeminiClient(this.configService);
       const response = await client.models.generateContent({
         model,
         contents: this.buildContextPrompt(
@@ -223,18 +218,10 @@ export class WordsExampleService {
     model: string,
     sourceLanguage: 'en' | 'vi' | 'zh',
   ): Promise<OpenAiWordSuggestion[]> {
-    const project = this.configService.get<string>('services.vertex.project');
-    if (!project) return [];
+    if (!isGeminiConfigured(this.configService)) return [];
 
     try {
-      const client = new GoogleGenAI({
-        vertexai: true,
-        project,
-        location: this.configService.get<string>(
-          'services.vertex.location',
-          'global',
-        ),
-      });
+      const client = createGeminiClient(this.configService);
       const response = await client.models.generateContent({
         model,
         contents: this.buildPrompt(word, targetLanguage, sourceLanguage),
