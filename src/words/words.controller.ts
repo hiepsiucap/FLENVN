@@ -25,7 +25,11 @@ import {
   ListWordSuggestionsDto,
   UpdateWordSuggestionDto,
 } from './dto/word-suggestions.dto';
-import { WordSuggestionsService } from './word-suggestions.service';
+import { WordSuggestionImagesService } from './word-suggestion-images.service';
+import {
+  normalizeSuggestedWord,
+  WordSuggestionsService,
+} from './word-suggestions.service';
 import {
   TextCorrectionResponse,
   TopicVocabularySuggestionResponse,
@@ -42,6 +46,7 @@ export class WordsController {
   constructor(
     private readonly wordsService: WordsService,
     private readonly wordSuggestions: WordSuggestionsService,
+    private readonly suggestionImages: WordSuggestionImagesService,
   ) {}
 
   @Get('autocomplete')
@@ -62,7 +67,13 @@ export class WordsController {
     @Body() dto: SuggestTopicVocabularyDto,
   ): Promise<TopicVocabularySuggestionResponse> {
     const generated = await this.wordsService.suggestTopicVocabulary(dto);
-    return this.wordSuggestions.saveGenerated(user.id, generated);
+    const saved = await this.wordSuggestions.saveGenerated(user.id, generated);
+    // Photos are added after the reply so the first load stays fast.
+    void this.suggestionImages.fillImages(
+      user.id,
+      saved.suggestions.map((item) => normalizeSuggestedWord(item.word)),
+    );
+    return saved;
   }
 
   @Get('suggestions')
