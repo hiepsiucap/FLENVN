@@ -33,13 +33,19 @@ export default registerAs('services', () => ({
     temperature: parseFloat(process.env.OPENAI_TEMPERATURE || '0.7'),
   },
 
-  // Google Vertex AI Configuration
+  // Gemini Developer API (key takes precedence) or Google Vertex AI
   vertex: {
+    apiKey: process.env.GEMINI_API_KEY,
     project: process.env.GOOGLE_CLOUD_PROJECT,
     location: process.env.GOOGLE_CLOUD_LOCATION || 'global',
-    model: process.env.GOOGLE_VERTEX_MODEL || 'gemini-3.5-flash-lite',
-    fallbackModel:
-      process.env.GOOGLE_VERTEX_FALLBACK_MODEL || 'gemini-3.5-flash',
+    model: process.env.GEMINI_API_KEY
+      ? process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
+      : process.env.GOOGLE_VERTEX_MODEL || 'gemini-3.5-flash-lite',
+    fallbackModel: process.env.GEMINI_API_KEY
+      ? process.env.GEMINI_FALLBACK_MODEL ||
+        process.env.GEMINI_MODEL ||
+        'gemini-3.5-flash-lite'
+      : process.env.GOOGLE_VERTEX_FALLBACK_MODEL || 'gemini-3.5-flash',
     maxOutputTokens: parseInt(
       process.env.GOOGLE_VERTEX_MAX_OUTPUT_TOKENS || '3000',
       10,

@@ -3,7 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { InternalServerErrorException } from '@nestjs/common';
 import { TranslateService } from './translate.service';
 
-const mockGenerateContent = jest.fn();
+const mockGenerateContent = jest.fn(
+  (request: { model: string; contents: string }) =>
+    Promise.resolve({ text: request.contents }),
+);
 
 jest.mock('@google/genai', () => ({
   GoogleGenAI: jest.fn().mockImplementation(() => ({
@@ -17,11 +20,15 @@ describe('TranslateService', () => {
     jest.clearAllMocks();
   });
 
-  const createService = (project: string | undefined = 'test-project') =>
+  const createService = (
+    project: string | undefined = 'test-project',
+    apiKey?: string,
+  ) =>
     new TranslateService({
       get: jest.fn((key: string, defaultValue?: unknown) => {
         const values: Record<string, unknown> = {
           'services.vertex.project': project,
+          'services.vertex.apiKey': apiKey,
           'services.vertex.location': 'global',
           'services.vertex.model': 'gemini-primary',
           'services.vertex.fallbackModel': 'gemini-fallback',
@@ -29,6 +36,25 @@ describe('TranslateService', () => {
         return values[key] ?? defaultValue;
       }),
     } as unknown as ConfigService);
+
+  it('translates with an AI Studio key without a Cloud project', async () => {
+    mockGenerateContent.mockResolvedValue({
+      text: JSON.stringify({
+        translatedText: 'Xin chào',
+        sourceLanguage: 'en',
+      }),
+    });
+    await expect(
+      createService('', 'test-key').translateText({
+        text: 'Hello',
+        targetLanguage: 'vi',
+      }),
+    ).resolves.toMatchObject({ translatedText: 'Xin chào' });
+    expect(GoogleGenAI).toHaveBeenCalledWith({
+      apiKey: 'test-key',
+      vertexai: false,
+    });
+  });
 
   it('uses context but asks Gemini to translate only text', async () => {
     mockGenerateContent.mockResolvedValue({
@@ -74,6 +100,56 @@ describe('TranslateService', () => {
         targetLanguage: 'vi',
       }),
     ).resolves.toMatchObject({ translatedText: 'Xin chào' });
+  });
+
+  it('returns tone-marked pinyin for Chinese source text', async () => {
+    mockGenerateContent.mockResolvedValue({
+      text: JSON.stringify({
+        translatedText: 'hello',
+        sourceLanguage: 'zh',
+        sourcePinyin: 'nǐ hǎo',
+      }),
+    });
+
+    await expect(
+      createService().translateText({ text: '你好', targetLanguage: 'en' }),
+    ).resolves.toMatchObject({ sourcePinyin: 'nǐ hǎo' });
+    expect(mockGenerateContent.mock.calls[0][0].contents).toContain(
+      'Hanyu Pinyin',
+    );
+  });
+
+  it('returns pinyin for a Chinese translation', async () => {
+    mockGenerateContent.mockResolvedValue({
+      text: JSON.stringify({
+        translatedText: '你好',
+        sourceLanguage: 'en',
+        translatedPinyin: 'nǐ hǎo',
+      }),
+    });
+
+    await expect(
+      createService().translateText({ text: 'hello', targetLanguage: 'zh-CN' }),
+    ).resolves.toMatchObject({ translatedPinyin: 'nǐ hǎo' });
+  });
+
+  it('tries the fallback model when a Chinese result has no pinyin', async () => {
+    mockGenerateContent
+      .mockResolvedValueOnce({
+        text: JSON.stringify({ translatedText: 'hello', sourceLanguage: 'zh' }),
+      })
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          translatedText: 'hello',
+          sourceLanguage: 'zh',
+          sourcePinyin: 'nǐ hǎo',
+        }),
+      });
+
+    await expect(
+      createService().translateText({ text: '你好', targetLanguage: 'en' }),
+    ).resolves.toMatchObject({ sourcePinyin: 'nǐ hǎo' });
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
   });
 
   it('falls back to the secondary Gemini model', async () => {

@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { ListeningModule } from './listening/listening.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AdminModule } from './admin/admin.module';
@@ -25,6 +26,7 @@ import { WordsModule } from './words/words.module';
 import { LabelsModule } from './labels/labels.module';
 import { AiChatModule } from './ai-chat/ai-chat.module';
 import { ShadowingModule } from './shadowing/shadowing.module';
+import { SubmissionsModule } from './submissions/submissions.module';
 
 @Module({
   imports: [
@@ -67,7 +69,9 @@ import { ShadowingModule } from './shadowing/shadowing.module';
     WordsModule,
     LabelsModule,
     AiChatModule,
+    ListeningModule,
     ShadowingModule,
+    SubmissionsModule,
     AdminModule,
   ],
   controllers: [AppController],

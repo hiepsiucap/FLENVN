@@ -76,10 +76,17 @@ export const validationSchema = Joi.object({
   OPENAI_TEMPERATURE: Joi.number().min(0).max(2).default(0.7),
 
   // Google Vertex AI Configuration
-  GOOGLE_CLOUD_PROJECT: Joi.string().when('AUTO_LABELING_ENABLED', {
-    is: 'true',
-    then: Joi.required(),
-    otherwise: Joi.string().allow('').optional(),
+  GEMINI_API_KEY: Joi.string().allow('').optional(),
+  GEMINI_MODEL: Joi.string().optional(),
+  GEMINI_FALLBACK_MODEL: Joi.string().optional(),
+  GOOGLE_CLOUD_PROJECT: Joi.string().when('GEMINI_API_KEY', {
+    is: Joi.string().min(1).required(),
+    then: Joi.string().allow('').optional(),
+    otherwise: Joi.string().when('AUTO_LABELING_ENABLED', {
+      is: 'true',
+      then: Joi.required(),
+      otherwise: Joi.string().allow('').optional(),
+    }),
   }),
   GOOGLE_CLOUD_LOCATION: Joi.string().default('global'),
   GOOGLE_VERTEX_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
