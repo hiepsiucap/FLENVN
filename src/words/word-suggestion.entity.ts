@@ -20,6 +20,7 @@ export enum WordSuggestionStatus {
 @Entity('word_suggestions')
 @Index(['userId', 'normalizedWord'], { unique: true })
 @Index(['userId', 'status', 'createdAt'])
+@Index(['normalizedWord'])
 export class WordSuggestion {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -57,6 +58,26 @@ export class WordSuggestion {
 
   @Column({ type: 'text', nullable: true })
   exampleTranslation!: string | null;
+
+  /** Our own copy of a stock photo for this word, shared by every user. */
+  @Column({ type: 'varchar', length: 1000, nullable: true })
+  imageUrl!: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  imageKey!: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  imageSource!: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  imageCredit!: string | null;
+
+  @Column({ type: 'varchar', length: 1000, nullable: true })
+  imageSourceUrl!: string | null;
+
+  /** When a photo was last looked for; a word with no photo is not searched again for a while. */
+  @Column({ type: 'timestamp', nullable: true })
+  imageCheckedAt!: Date | null;
 
   @Column({ type: 'varchar', length: 20, default: WordSuggestionStatus.NEW })
   status!: WordSuggestionStatus;

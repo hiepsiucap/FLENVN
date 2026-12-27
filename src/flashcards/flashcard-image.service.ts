@@ -57,6 +57,19 @@ export class FlashcardImageService {
     return (await this.findImageUrls(word, 1))[0]?.url;
   }
 
+  /**
+   * One Pexels photo for a word, or nothing. Unlike findImageUrls it never falls
+   * back to Unsplash or the default image, because callers copy the result into
+   * our own storage and Unsplash asks apps to hotlink instead.
+   */
+  async findPexelsPhoto(
+    word: string,
+  ): Promise<FlashcardImageSuggestion | undefined> {
+    const query = word.trim();
+    if (!query) return undefined;
+    return (await this.findPexelsImageUrls(query, 1, true))[0];
+  }
+
   async findImageUrls(
     word: string,
     limit: number = 3,
@@ -83,6 +96,7 @@ export class FlashcardImageService {
   private async findPexelsImageUrls(
     query: string,
     limit: number,
+    preferMedium = false,
   ): Promise<FlashcardImageSuggestion[]> {
     const apiKey = this.configService.get<string>('services.pexels.apiKey');
     if (!apiKey) return [];
@@ -108,14 +122,16 @@ export class FlashcardImageService {
       return (data.photos || []).reduce<FlashcardImageSuggestion[]>(
         (images, photo) => {
           const src = photo.src;
-          // Use the smallest provider asset to minimize mobile data usage.
-          const imageUrl =
-            src?.tiny ||
-            src?.small ||
-            src?.medium ||
-            src?.large ||
-            src?.large2x ||
-            src?.original;
+          // Use the smallest provider asset to minimize mobile data usage,
+          // unless the caller resizes it and needs enough pixels for that.
+          const imageUrl = preferMedium
+            ? src?.medium || src?.small || src?.large || src?.tiny
+            : src?.tiny ||
+              src?.small ||
+              src?.medium ||
+              src?.large ||
+              src?.large2x ||
+              src?.original;
 
           if (imageUrl) {
             images.push({
