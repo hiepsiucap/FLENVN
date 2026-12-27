@@ -4,6 +4,9 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -19,6 +22,11 @@ import { SuggestWordDto } from './dto/suggest-word.dto';
 import { SearchVocabularyDto } from './dto/search-vocabulary.dto';
 import { SuggestTopicVocabularyDto } from './dto/suggest-topic-vocabulary.dto';
 import {
+  ListWordSuggestionsDto,
+  UpdateWordSuggestionDto,
+} from './dto/word-suggestions.dto';
+import { WordSuggestionsService } from './word-suggestions.service';
+import {
   TextCorrectionResponse,
   TopicVocabularySuggestionResponse,
   WordAutocompleteResponse,
@@ -31,7 +39,10 @@ import {
 @Controller('words')
 @UseGuards(JwtAuthGuard)
 export class WordsController {
-  constructor(private readonly wordsService: WordsService) {}
+  constructor(
+    private readonly wordsService: WordsService,
+    private readonly wordSuggestions: WordSuggestionsService,
+  ) {}
 
   @Get('autocomplete')
   autocomplete(
@@ -46,10 +57,29 @@ export class WordsController {
   }
 
   @Post('suggest-topic')
-  suggestTopicVocabulary(
+  async suggestTopicVocabulary(
+    @CurrentUser() user: User,
     @Body() dto: SuggestTopicVocabularyDto,
   ): Promise<TopicVocabularySuggestionResponse> {
-    return this.wordsService.suggestTopicVocabulary(dto);
+    const generated = await this.wordsService.suggestTopicVocabulary(dto);
+    return this.wordSuggestions.saveGenerated(user.id, generated);
+  }
+
+  @Get('suggestions')
+  listSuggestions(
+    @CurrentUser() user: User,
+    @Query() dto: ListWordSuggestionsDto,
+  ) {
+    return this.wordSuggestions.list(user.id, dto.status, dto.limit);
+  }
+
+  @Patch('suggestions/:id')
+  updateSuggestion(
+    @CurrentUser() user: User,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateWordSuggestionDto,
+  ) {
+    return this.wordSuggestions.updateStatus(user.id, id, dto.status);
   }
 
   @Get('suggest')
