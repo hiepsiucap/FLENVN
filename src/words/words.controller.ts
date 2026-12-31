@@ -11,7 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { User } from '../users/user.entity';
@@ -21,6 +21,8 @@ import { ExplainWordInContextDto } from './dto/explain-word-in-context.dto';
 import { SuggestWordDto } from './dto/suggest-word.dto';
 import { SearchVocabularyDto } from './dto/search-vocabulary.dto';
 import { SuggestTopicVocabularyDto } from './dto/suggest-topic-vocabulary.dto';
+import { SuggestedTopicsQueryDto } from './dto/suggested-topics.dto';
+import { SuggestedTopicsService } from './suggested-topics.service';
 import {
   ListWordSuggestionsDto,
   UpdateWordSuggestionDto,
@@ -47,6 +49,7 @@ export class WordsController {
     private readonly wordsService: WordsService,
     private readonly wordSuggestions: WordSuggestionsService,
     private readonly suggestionImages: WordSuggestionImagesService,
+    private readonly suggestedTopics: SuggestedTopicsService,
   ) {}
 
   @Get('autocomplete')
@@ -74,6 +77,18 @@ export class WordsController {
       saved.suggestions.map((item) => normalizeSuggestedWord(item.word)),
     );
     return saved;
+  }
+
+  @Get('suggested-topics')
+  @ApiOperation({
+    summary:
+      'Topics to offer the learner, with where each one came from (just saved, saved words, book, default)',
+  })
+  getSuggestedTopics(
+    @CurrentUser() user: User,
+    @Query() query: SuggestedTopicsQueryDto,
+  ) {
+    return this.suggestedTopics.getSuggestedTopics(user.id, query);
   }
 
   @Get('suggestions')
