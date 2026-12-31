@@ -507,4 +507,64 @@ describe('WordsService', () => {
     expect(flashcards.findByWord).not.toHaveBeenCalled();
     expect(flashcards.createFlashcard).not.toHaveBeenCalled();
   });
+
+  describe('suggestTopicVocabulary provider order', () => {
+    type TopicInternals = {
+      generateTopicVocabularyWithOpenAi: () => Promise<unknown[]>;
+      generateTopicVocabularyWithGemini: () => Promise<unknown[]>;
+      generateTopicVocabularyWithDatamuse: () => Promise<unknown[]>;
+    };
+    const suggestion = { word: 'check-in' };
+
+    function build() {
+      const service = new WordsService(
+        { get: jest.fn() } as unknown as ConfigService,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        availableVocabulary as never,
+      );
+      const internals = service as unknown as TopicInternals;
+      return {
+        service,
+        openai: jest.spyOn(internals, 'generateTopicVocabularyWithOpenAi'),
+        gemini: jest.spyOn(internals, 'generateTopicVocabularyWithGemini'),
+        datamuse: jest.spyOn(internals, 'generateTopicVocabularyWithDatamuse'),
+      };
+    }
+
+    it('uses OpenAI first and skips the fallbacks', async () => {
+      const { service, openai, gemini, datamuse } = build();
+      openai.mockResolvedValue([suggestion]);
+
+      const result = await service.suggestTopicVocabulary({ topic: 'Travel' });
+
+      expect(result.source).toBe('openai');
+      expect(gemini).not.toHaveBeenCalled();
+      expect(datamuse).not.toHaveBeenCalled();
+    });
+
+    it('falls back to Gemini when OpenAI returns nothing', async () => {
+      const { service, openai, gemini, datamuse } = build();
+      openai.mockResolvedValue([]);
+      gemini.mockResolvedValue([suggestion]);
+
+      const result = await service.suggestTopicVocabulary({ topic: 'Travel' });
+
+      expect(result.source).toBe('gemini');
+      expect(datamuse).not.toHaveBeenCalled();
+    });
+
+    it('falls back to Datamuse when OpenAI and Gemini both return nothing', async () => {
+      const { service, openai, gemini, datamuse } = build();
+      openai.mockResolvedValue([]);
+      gemini.mockResolvedValue([]);
+      datamuse.mockResolvedValue([suggestion]);
+
+      const result = await service.suggestTopicVocabulary({ topic: 'Travel' });
+
+      expect(result.source).toBe('datamuse');
+    });
+  });
 });
