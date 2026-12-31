@@ -1,3 +1,4 @@
+import { GoogleGenAI } from '@google/genai';
 import {
   BadRequestException,
   Injectable,
@@ -189,8 +190,10 @@ export interface TopicVocabularySuggestionResponse {
   level: TopicVocabularyLevel;
   targetLanguage: string;
   suggestions: TopicVocabularySuggestion[];
-  source: 'openai' | 'datamuse';
+  source: 'openai' | 'gemini' | 'datamuse';
 }
+
+const TOPIC_VOCABULARY_TIMEOUT_MS = 20000;
 
 @Injectable()
 export class WordsService {
@@ -356,6 +359,23 @@ export class WordsService {
         targetLanguage,
         suggestions: openAiSuggestions,
         source: 'openai',
+      };
+    }
+
+    const geminiSuggestions = await this.generateTopicVocabularyWithGemini(
+      topic,
+      level,
+      limit,
+      targetLanguage,
+    );
+
+    if (geminiSuggestions.length > 0) {
+      return {
+        topic,
+        level,
+        targetLanguage,
+        suggestions: geminiSuggestions,
+        source: 'gemini',
       };
     }
 
@@ -860,6 +880,7 @@ export class WordsService {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
         },
+        signal: AbortSignal.timeout(TOPIC_VOCABULARY_TIMEOUT_MS),
         body: JSON.stringify(
           this.buildTopicVocabularyRequestBody(
             topic,
@@ -907,6 +928,65 @@ export class WordsService {
     }
   }
 
+  private async generateTopicVocabularyWithGemini(
+    topic: string,
+    level: TopicVocabularyLevel,
+    limit: number,
+    targetLanguage: string,
+  ): Promise<TopicVocabularySuggestion[]> {
+    const apiKey = this.configService.get<string>('GEMINI_API_KEY');
+    const project = this.configService.get<string>('services.vertex.project');
+    if (!apiKey && !project) return [];
+
+    try {
+      const client = apiKey
+        ? new GoogleGenAI({ apiKey })
+        : new GoogleGenAI({
+            vertexai: true,
+            project,
+            location: this.configService.get<string>(
+              'services.vertex.location',
+              'global',
+            ),
+          });
+      const request = this.buildTopicVocabularyRequestBody(
+        topic,
+        level,
+        limit,
+        targetLanguage,
+      );
+      const response = await client.models.generateContent({
+        model: this.configService.get<string>(
+          'services.vertex.model',
+          'gemini-3.5-flash-lite',
+        ),
+        contents: request.input,
+        config: {
+          systemInstruction: request.instructions,
+          responseMimeType: 'application/json',
+          temperature: 0.7,
+          maxOutputTokens: 3000,
+          abortSignal: AbortSignal.timeout(TOPIC_VOCABULARY_TIMEOUT_MS),
+        },
+      });
+      if (!response.text) return [];
+
+      const parsed = JSON.parse(response.text) as OpenAiTopicVocabularyResponse;
+      return this.normalizeTopicVocabularySuggestions(
+        parsed.suggestions || [],
+        level,
+        limit,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Gemini topic vocabulary generation failed: ${
+          error instanceof Error ? error.message : 'Unknown error'
+        }`,
+      );
+      return [];
+    }
+  }
+
   private buildTopicVocabularyRequestBody(
     topic: string,
     level: TopicVocabularyLevel,
@@ -921,12 +1001,12 @@ export class WordsService {
     return {
       model: this.configService.get<string>(
         'services.openai.model',
-        'gpt-5-nano',
+        'gpt-6-luna',
       ),
       store: false,
       max_output_tokens: Math.max(maxOutputTokens, 3000),
       reasoning: {
-        effort: 'minimal',
+        effort: 'none',
       },
       instructions:
         'You create broad, practical vocabulary sets for English learners. Return only valid JSON.',
